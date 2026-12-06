@@ -54,8 +54,13 @@ class PenjualanController extends Controller
     {
         $userId = Auth::id();
 
-        $startDate = $request->input('start_date', now()->startOfMonth()->format('Y-m-d'));
-        $endDate = $request->input('end_date', now()->endOfMonth()->format('Y-m-d'));
+        $startDate = $request->filled('start_date')
+            ? $request->input('start_date')
+            : now()->startOfMonth()->format('Y-m-d');
+
+        $endDate = $request->filled('end_date')
+            ? $request->input('end_date')
+            : now()->endOfMonth()->format('Y-m-d');
 
         $baseQuery = StockAllocation::query()
             ->select('stock_allocations.*')

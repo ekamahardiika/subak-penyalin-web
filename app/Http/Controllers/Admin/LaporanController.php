@@ -43,8 +43,12 @@ class LaporanController extends Controller
     {
         $query = Order::with('user', 'items.product')->where('status', 'selesai');
 
-        if ($request->filled('start_date') && $request->filled('end_date')) {
-            $query->whereBetween('tanggal_pesan', [$request->start_date, $request->end_date]);
+        if ($request->filled('start_date')) {
+            $query->whereDate('tanggal_pesan', '>=', $request->input('start_date'));
+        }
+
+        if ($request->filled('end_date')) {
+            $query->whereDate('tanggal_pesan', '<=', $request->input('end_date'));
         }
 
         return $query;
