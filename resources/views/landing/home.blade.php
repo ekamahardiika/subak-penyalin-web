@@ -153,7 +153,7 @@
         </div>
     </div>
 
-    {{-- HARGA ACUAN SECTION --}}
+        {{-- HARGA ACUAN SECTION --}}
     <div id="harga" class="bg-white py-20 scroll-mt-20">
 
         <div class="max-w-6xl mx-auto px-6">
@@ -165,11 +165,11 @@
                 </span>
 
                 <h2 class="text-3xl md:text-4xl font-black text-gray-950 uppercase tracking-tight">
-                    Harga Gabah &amp; Beras Provinsi Bali
+                    Harga Gabah Provinsi Bali
                 </h2>
 
                 <p class="text-sm text-gray-600 mt-3">
-                    Rata-rata harga tingkat produsen, data Badan Pangan Nasional
+                    Rata-rata harga gabah tingkat produsen, data Badan Pangan Nasional
                 </p>
 
             </div>

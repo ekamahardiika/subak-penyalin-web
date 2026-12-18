@@ -12,8 +12,6 @@ class HargaBerasService
     private const KOMODITAS = [
         2 => 'GKP Tingkat Petani',
         4 => 'GKG Tingkat Penggilingan',
-        5 => 'Beras Medium Penggilingan',
-        6 => 'Beras Premium Penggilingan',
     ];
 
     private const LEVEL_PRODUSEN = 1;
@@ -29,7 +27,7 @@ class HargaBerasService
         $provinceId = (int) config('services.badanpangan.province_id') ?: self::PROVINCE_BALI;
         $baseUrl = rtrim(config('services.badanpangan.url') ?: self::DEFAULT_URL, '/');
 
-        $cacheKey = 'harga_badanpangan_' . $provinceId . '_' . ($cityId ?? 'all');
+        $cacheKey = 'harga_gabah_' . $provinceId . '_' . ($cityId ?? 'all');
         $lastGoodKey = $cacheKey . '_last_good';
 
         if (($cached = Cache::get($cacheKey)) !== null) {
@@ -59,7 +57,7 @@ class HargaBerasService
 
             $data = $this->normalize($res->json() ?? []);
 
-            if (empty($data['items'])) {
+            if (!$data['ada_harga']) {
                 // respons OK tapi memang belum ada harga: cache singkat saja
                 Cache::put($cacheKey, $data, now()->addMinutes(10));
 
@@ -79,36 +77,33 @@ class HargaBerasService
 
     private function normalize(array $json): array
     {
+        $rows = collect((array) data_get($json, 'data', []))
+            ->keyBy(fn ($row) => (int) data_get($row, 'id'));
+
         $items = [];
+        $adaHarga = false;
 
-        foreach ((array) data_get($json, 'data', []) as $row) {
-            $id = (int) data_get($row, 'id');
-
-            if (!isset(self::KOMODITAS[$id])) {
-                continue;
-            }
-
+        foreach (self::KOMODITAS as $id => $nama) {
+            $row = $rows->get($id);
             $today = data_get($row, 'today');
 
-            // "Harga Belum Tersedia" -> today null/0, lewati
-            if (!is_numeric($today) || (float) $today <= 0) {
-                continue;
-            }
+            $tersedia = is_numeric($today) && (float) $today > 0;
+
+            $adaHarga = $adaHarga || $tersedia;
 
             $items[] = [
                 'id'      => $id,
-                'nama'    => self::KOMODITAS[$id],
-                'harga'   => (float) $today,
-                'selisih' => (float) (data_get($row, 'gap') ?? 0),
-                'persen'  => (float) (data_get($row, 'gap_percentage') ?? 0),
+                'nama'    => $nama,
+                'harga'   => $tersedia ? (float) $today : null,
+                'selisih' => $tersedia ? (float) (data_get($row, 'gap') ?? 0) : 0,
+                'persen'  => $tersedia ? (float) (data_get($row, 'gap_percentage') ?? 0) : 0,
             ];
         }
 
-        usort($items, fn ($a, $b) => $a['id'] <=> $b['id']);
-
         return [
-            'items'   => $items,
-            'tanggal' => $items ? now()->toDateString() : null,
+            'items'     => $items,
+            'ada_harga' => $adaHarga,
+            'tanggal'   => now()->toDateString(),
         ];
     }
 }
