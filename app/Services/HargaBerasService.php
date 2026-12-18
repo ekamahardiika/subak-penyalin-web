@@ -4,97 +4,75 @@ namespace App\Services;
 
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Log;
 
 class HargaBerasService
 {
+    // id komoditas Badan Pangan (level Produsen)
     private const KOMODITAS = [
-        1  => 'Gabah Medium',
-        3  => 'Gabah Super',
-        74 => 'Gabah SPHP',
-        75 => 'Gabah Premium',
+        2 => 'GKP Tingkat Petani',
+        4 => 'GKG Tingkat Penggilingan',
+        5 => 'Beras Medium Penggilingan',
+        6 => 'Beras Premium Penggilingan',
     ];
 
-    private const CACHE_MINUTES = 480;
+    private const LEVEL_PRODUSEN = 1;
+    private const PROVINCE_BALI = 17;
+    private const CACHE_MINUTES = 60;
+    private const DEFAULT_URL = 'https://api-panelhargav2.badanpangan.go.id/api/front';
 
-    private const MAX_API_REQUESTS = 10;
-
-    private const RATE_LIMIT_SECONDS = 60;
-
-    public function get(?int $districtId = null): ?array
+    /**
+     * @param int|null $cityId null = seluruh Bali
+     */
+    public function get(?int $cityId = null): ?array
     {
-        $cacheKey = 'harga_gabah_sigapura_' . ($districtId ?? 'all');
+        $provinceId = (int) config('services.badanpangan.province_id') ?: self::PROVINCE_BALI;
+        $baseUrl = rtrim(config('services.badanpangan.url') ?: self::DEFAULT_URL, '/');
+
+        $cacheKey = 'harga_badanpangan_' . $provinceId . '_' . ($cityId ?? 'all');
         $lastGoodKey = $cacheKey . '_last_good';
 
-        $cached = Cache::get($cacheKey);
-
-        if ($cached !== null) {
+        if (($cached = Cache::get($cacheKey)) !== null) {
             return $cached;
         }
 
-        $rateLimitKey = 'sigapura-api-request';
-
-        if (
-            RateLimiter::tooManyAttempts(
-                $rateLimitKey,
-                self::MAX_API_REQUESTS
-            )
-        ) {
-            return Cache::get($lastGoodKey);
-        }
-
-        RateLimiter::hit(
-            $rateLimitKey,
-            self::RATE_LIMIT_SECONDS
-        );
-
         try {
-            $res = Http::timeout(10)
-                ->retry(
-                    1,
-                    500,
-                    throw: false
-                )
+            $res = Http::timeout(20)
+                ->connectTimeout(8)
+                ->retry(2, 700, throw: false)
                 ->acceptJson()
-                ->get(
-                    config('services.sigapura.url') . '/market-price-change-average',
-                    [
-                        'commodities' => implode(',', array_keys(self::KOMODITAS)),
-                        'mart_type' => 'tradisional',
-                        'district_id' => $districtId ?? '',
-                        'start_date' => now()
-                            ->subDays(6)
-                            ->toDateString(),
-                        'end_date' => now()
-                            ->toDateString(),
-                    ]
-                );
+                ->get($baseUrl . '/harga-pangan-informasi', [
+                    'province_id'    => $provinceId,
+                    'city_id'        => $cityId ?? '',
+                    'level_harga_id' => self::LEVEL_PRODUSEN,
+                ]);
 
             if ($res->failed()) {
+                Log::warning('badanpangan: request gagal', [
+                    'city_id' => $cityId,
+                    'status'  => $res->status(),
+                    'body'    => mb_substr($res->body(), 0, 300),
+                ]);
+
                 return Cache::get($lastGoodKey);
             }
 
-            $data = $this->normalize($res->json());
+            $data = $this->normalize($res->json() ?? []);
 
             if (empty($data['items'])) {
-                return Cache::get($lastGoodKey);
+                // respons OK tapi memang belum ada harga: cache singkat saja
+                Cache::put($cacheKey, $data, now()->addMinutes(10));
+
+                return $data;
             }
 
-            Cache::put(
-                $cacheKey,
-                $data,
-                now()->addMinutes(self::CACHE_MINUTES)
-            );
-
-            Cache::forever(
-                $lastGoodKey,
-                $data
-            );
+            Cache::put($cacheKey, $data, now()->addMinutes(self::CACHE_MINUTES));
+            Cache::forever($lastGoodKey, $data);
 
             return $data;
-
         } catch (\Throwable $e) {
             report($e);
+
             return Cache::get($lastGoodKey);
         }
     }
@@ -102,131 +80,35 @@ class HargaBerasService
     private function normalize(array $json): array
     {
         $items = [];
-        $tanggal = null;
 
-        $rows = data_get($json, 'data', []);
+        foreach ((array) data_get($json, 'data', []) as $row) {
+            $id = (int) data_get($row, 'id');
 
-        if (!is_array($rows)) {
-            return [
-                'items' => [],
-                'tanggal' => null,
-            ];
-        }
-
-        foreach ($rows as $row) {
-
-            $commodityId = data_get(
-                $row,
-                'commodity.id'
-            );
-
-            if (!isset(self::KOMODITAS[$commodityId])) {
+            if (!isset(self::KOMODITAS[$id])) {
                 continue;
             }
 
-            $prices = data_get(
-                $row,
-                'market_price_data.market_price',
-                []
-            );
+            $today = data_get($row, 'today');
 
-            if (!is_array($prices) || empty($prices)) {
+            // "Harga Belum Tersedia" -> today null/0, lewati
+            if (!is_numeric($today) || (float) $today <= 0) {
                 continue;
-            }
-            $validPrices = collect($prices)
-                ->filter(function ($price) {
-
-                    return is_array($price)
-                        && isset($price['avg_market_price'])
-                        && isset($price['input_date'])
-                        && $price['avg_market_price'] !== null
-                        && $price['input_date'] !== null;
-                })
-                ->sortByDesc(function ($price) {
-
-                    return $price['input_date'];
-                })
-                ->values();
-
-            if ($validPrices->isEmpty()) {
-                continue;
-            }
-
-            $latest = $validPrices->first();
-            $hargaSekarang = (float) $latest['avg_market_price'];
-            $tanggalSekarang = $latest['input_date'];
-
-            $previous = $validPrices
-                ->skip(1)
-                ->first();
-
-            $hargaSebelumnya = $previous
-                ? (float) $previous['avg_market_price']
-                : null;
-
-            $selisih = 0;
-            $persen = 0;
-
-            if (
-                $hargaSebelumnya !== null
-                && $hargaSebelumnya > 0
-            ) {
-                $selisih = $hargaSekarang - $hargaSebelumnya;
-
-                $persen = (
-                    $selisih / $hargaSebelumnya
-                ) * 100;
-            }
-
-            $apiSelisih = data_get(
-                $row,
-                'market_price_data.calculation.difference_amount'
-            );
-
-            $apiPersen = data_get(
-                $row,
-                'market_price_data.calculation.difference_percentage'
-            );
-
-            if (
-                $apiSelisih !== null
-                && $apiSelisih !== ''
-            ) {
-                $selisih = (float) $apiSelisih;
-            }
-
-            if (
-                $apiPersen !== null
-                && $apiPersen !== ''
-            ) {
-                $persen = (float) $apiPersen;
             }
 
             $items[] = [
-                'id' => $commodityId,
-                'nama' => self::KOMODITAS[$commodityId],
-                'harga' => $hargaSekarang,
-                'tanggal' => $tanggalSekarang,
-                'selisih' => $selisih,
-                'persen' => $persen,
+                'id'      => $id,
+                'nama'    => self::KOMODITAS[$id],
+                'harga'   => (float) $today,
+                'selisih' => (float) (data_get($row, 'gap') ?? 0),
+                'persen'  => (float) (data_get($row, 'gap_percentage') ?? 0),
             ];
-
-            if (
-                $tanggal === null
-                || $tanggalSekarang > $tanggal
-            ) {
-                $tanggal = $tanggalSekarang;
-            }
         }
 
-        usort(
-            $items,
-            fn ($a, $b) => $a['id'] <=> $b['id']
-        );
+        usort($items, fn ($a, $b) => $a['id'] <=> $b['id']);
 
         return [
-            'items' => $items,
-            'tanggal' => $tanggal,
+            'items'   => $items,
+            'tanggal' => $items ? now()->toDateString() : null,
         ];
     }
 }

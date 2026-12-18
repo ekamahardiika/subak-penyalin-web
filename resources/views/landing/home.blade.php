@@ -1,7 +1,6 @@
 @extends('layouts.landing')
 
 @section('content')
-
     {{-- HERO SECTION --}}
     <div id="home" class="relative min-h-screen flex items-center pt-20 overflow-hidden scroll-mt-20">
         <div class="absolute inset-0 bg-cover bg-center" style="background-image: url('{{ asset('hero/hero11.jpeg') }}');">
@@ -166,15 +165,14 @@
                 </span>
 
                 <h2 class="text-3xl md:text-4xl font-black text-gray-950 uppercase tracking-tight">
-                    Harga Gabah Provinsi Bali
+                    Harga Gabah &amp; Beras Provinsi Bali
                 </h2>
 
                 <p class="text-sm text-gray-600 mt-3">
-                    Rata-rata harga di pasar tradisional se-Bali
+                    Rata-rata harga tingkat produsen, data Badan Pangan Nasional
                 </p>
 
             </div>
-
 
             {{-- FILTER --}}
             <div class="max-w-md mx-auto mb-10">
@@ -187,15 +185,11 @@
                     class="w-full rounded-xl border border-gray-300 bg-white px-4 py-3 text-sm
                        focus:border-green-600 focus:ring-green-600">
 
-                    <option value="">
-                        Seluruh Bali
-                    </option>
+                    <option value="">Seluruh Bali</option>
 
                     @foreach ($districts as $district)
                         <option value="{{ $district['id'] }}" @selected($selectedDistrict == $district['id'])>
-
                             {{ $district['name'] }}
-
                         </option>
                     @endforeach
 
@@ -218,6 +212,7 @@
                         </p>
                     </div>
                 </div>
+
                 @include('landing.partials.harga-acuan')
             </div>
         </div>
@@ -375,7 +370,7 @@
                             </div>
                         </div>
 
-                        
+
                     </div>
                 </div>
 

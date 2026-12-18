@@ -13,8 +13,9 @@ return [
     | a conventional file to locate the various service credentials.
     |
     */
-    'sigapura' => [
-        'url' => env('SIGAPURA_API_URL'),
+    'badanpangan' => [
+    'url'         => env('BADANPANGAN_API_URL', 'https://api-panelhargav2.badanpangan.go.id/api/front'),
+    'province_id' => env('BADANPANGAN_PROVINCE_ID', 17), // 17 = Bali
     ],
 
     'postmark' => [
