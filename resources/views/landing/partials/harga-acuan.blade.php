@@ -22,7 +22,14 @@
                         per kg
                     </p>
 
-                    @if ($item['selisih'] > 0)
+                    @if ($item['kemarin'])
+                        <p class="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-3 py-1.5 mt-5">
+                            <i class="fa-regular fa-clock"></i>
+                            Harga per
+                            {{ \Illuminate\Support\Carbon::parse($item['tanggal'])->translatedFormat('d F Y') }}
+                            · data hari ini belum masuk
+                        </p>
+                    @elseif ($item['selisih'] > 0)
                         <p class="text-sm font-semibold text-red-600 mt-5">
                             <span class="inline-flex items-center gap-1">
                                 <i class="fa-solid fa-arrow-trend-up"></i>
@@ -54,7 +61,7 @@
                     </p>
 
                     <p class="text-xs text-gray-400 mt-1">
-                        Belum ada transaksi tercatat hari ini
+                        Belum ada transaksi tercatat
                     </p>
                 @endif
             </div>
@@ -63,9 +70,8 @@
     </div>
 
     <p class="text-xs text-gray-400 text-center mt-6">
-        Sumber: Panel Harga Badan Pangan Nasional (Harga Tingkat Produsen) · Per
-        {{ \Illuminate\Support\Carbon::parse($hargaApi['tanggal'])->translatedFormat('d F Y') }}
-        · Perubahan dibanding hari sebelumnya
+        Sumber: Panel Harga Badan Pangan Nasional (Harga Tingkat Produsen)
+        · Data final diperbarui setiap hari sekitar pukul 14.30 WIB
     </p>
 @else
     <div class="max-w-md mx-auto rounded-3xl border border-dashed border-gray-300 bg-gray-50 p-10 text-center">
@@ -79,8 +85,8 @@
         </p>
 
         <p class="text-sm text-gray-500 mt-2 leading-relaxed">
-            Belum ada data harga gabah untuk wilayah ini pada hari ini.
-            Silakan pilih wilayah lain atau coba lagi nanti.
+            Belum ada data harga gabah untuk wilayah ini.
+            Silakan pilih wilayah lain atau coba lagi setelah pukul 14.30 WIB.
         </p>
 
         <p class="text-xs text-gray-400 mt-4">
